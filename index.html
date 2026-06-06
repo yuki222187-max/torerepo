@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>服薬情報提供書（トレーシングレポート）</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    font-family: 'MS Mincho', 'MS 明朝', serif;
+    color: #000;
+    background: #e8e8e8;
+    margin: 0;
+    padding: 0;
+  }
+
+  .toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    background: #333;
+    color: #fff;
+    padding: 8px 16px;
+    display: flex;
+    gap: 12px;
+    align-items: center;
+  }
+  .toolbar button {
+    background: #fff;
+    color: #333;
+    border: 1px solid #999;
+    padding: 6px 18px;
+    font-size: 14px;
+    font-family: inherit;
+    cursor: pointer;
+    border-radius: 3px;
+  }
+  .toolbar button:hover { background: #e8e8e8; }
+  .toolbar .info { font-size: 12px; opacity: 0.85; }
+
+  .page {
+    width: 210mm;
+    min-height: 297mm;
+    margin: 12px auto;
+    padding: 12mm 14mm 10mm 14mm;
+    background: #fff;
+    box-shadow: 0 0 8px rgba(0,0,0,0.2);
+    font-size: 10.5pt;
+    line-height: 1.4;
+    position: relative;
+  }
+
+  /* 右上の「保険薬局→薬剤部→主治医」 */
+  .top-right-note {
+    position: absolute;
+    top: 8mm;
+    right: 14mm;
+    font-size: 9pt;
+  }
+
+  /* 「南和広域医療企業団」 と 「報告日」 の横並び */
+  .header-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    margin-top: 6mm;
+    font-size: 11pt;
+  }
+  .header-row .org { font-weight: bold; }
+  .header-row .report-date { font-size: 10.5pt; }
+
+  /* タイトル */
+  h1.title {
+    text-align: center;
+    font-size: 18pt;
+    font-weight: bold;
+    margin: 2px 0 6px 0;
+    letter-spacing: 2px;
+  }
+
+  /* メインテーブル */
+  table.main {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+  }
+  table.main td {
+    border: 1px solid #000;
+    padding: 4px 6px;
+    vertical-align: top;
+    font-size: 10.5pt;
+    height: 1.6em;
+  }
+  table.main .col-l { width: 50%; }
+  table.main .col-r { width: 50%; }
+
+  .tantoui-cell { position: relative; padding-bottom: 18px !important; }
+  .tantoui-cell .sensei {
+    position: absolute;
+    right: 8px;
+    bottom: 2px;
+  }
+
+  .yakuzaishi-cell { position: relative; padding-bottom: 20px !important; }
+  .yakuzaishi-cell .stamp {
+    position: absolute;
+    right: 8px;
+    bottom: 2px;
+    font-weight: bold;
+  }
+
+  .seinen-cell { padding-top: 14px !important; border-top: none !important; }
+  .patient-name-cell { border-bottom: none !important; }
+
+  /* 同意セクション（テーブル内、全幅） */
+  .consent-row td {
+    padding: 4px 6px;
+  }
+  .consent-line { margin: 2px 0; }
+
+  /* チェックボックス2項目（テーブル外） */
+  .between-checkboxes {
+    margin: 5px 0 5px 0;
+    font-size: 10.5pt;
+    line-height: 1.6;
+  }
+  .between-checkboxes .item { margin: 2px 0; }
+  .between-checkboxes .indent { padding-left: 1.4em; }
+
+  /* セクションボックス */
+  .section-box {
+    border: 1px solid #000;
+    margin-top: 2px;
+  }
+  .section-box .head {
+    font-weight: bold;
+    font-size: 10.5pt;
+    padding: 3px 6px;
+    border-bottom: 1px solid #000;
+    position: relative;
+  }
+  .section-box .head .right-info {
+    position: absolute;
+    right: 8px;
+    top: 3px;
+    font-weight: normal;
+  }
+  .section-box .body {
+    padding: 4px 6px;
+  }
+  .section-box textarea {
+    width: 100%;
+    font-family: inherit;
+    font-size: 10.5pt;
+    border: 1px dashed #ccc;
+    padding: 4px;
+    resize: vertical;
+    line-height: 1.55;
+    overflow: hidden;
+    display: block;
+  }
+  .section-box textarea.h-jouhou { min-height: 5.5em; }
+  .section-box textarea.h-teian  { min-height: 7em; }
+  .section-box textarea.h-doctor { min-height: 5em; }
+
+  /* 印刷用ミラー（textarea を印刷でちゃんと表示するため） */
+  .print-mirror {
+    display: none;
+    white-space: pre-wrap;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+    font-family: inherit;
+    font-size: 10.5pt;
+    line-height: 1.55;
+    padding: 4px;
+  }
+
+  .reason-row { display: flex; align-items: center; margin-top: 4px; gap: 4px; }
+  .reason-row .lbl { white-space: nowrap; font-size: 10pt; }
+  .reason-row input { flex: 1; }
+
+  .doctor-checkboxes { padding: 4px 6px 2px 6px; }
+  .doctor-checkboxes .item { margin: 2px 0; font-size: 10.5pt; }
+
+  /* フッター */
+  .footer {
+    margin-top: 6px;
+    font-size: 10pt;
+    line-height: 1.5;
+  }
+  .footer .item1 { font-weight: bold; }
+  .footer .note { font-size: 9.5pt; }
+  .footer .fax-list {
+    margin-top: 4px;
+    padding-left: 18mm;
+    font-size: 10pt;
+    line-height: 1.55;
+  }
+  .footer .fax-list .num { font-weight: bold; }
+
+  /* 入力欄 */
+  input[type="text"] {
+    border: none;
+    border-bottom: 1px solid #888;
+    font-family: inherit;
+    font-size: inherit;
+    padding: 1px 2px;
+    background: transparent;
+  }
+  input.w-xs { width: 3em; }
+  input.w-s  { width: 5em; }
+  input.w-m  { width: 8em; }
+  input.w-l  { width: 13em; }
+  input.w-full { width: 100%; }
+
+  input[type="checkbox"] {
+    transform: translateY(1px);
+    margin: 0 4px 0 0;
+    width: 13px;
+    height: 13px;
+  }
+  label { cursor: pointer; }
+
+  /* 印刷時 */
+  @media print {
+    @page { size: A4 portrait; margin: 8mm 10mm; }
+    html, body { background: #fff; }
+    .toolbar { display: none !important; }
+    .page {
+      width: auto;
+      min-height: auto;
+      margin: 0;
+      padding: 0;
+      box-shadow: none;
+      font-size: 10pt;
+    }
+    .top-right-note { top: 0; right: 0; }
+    input[type="text"] { border-bottom: none; }
+    .section-box textarea { display: none !important; }
+    .print-mirror { display: block !important; }
+  }
+</style>
+</head>
+<body>
+
+<div class="toolbar">
+  <button onclick="window.print()">🖨 印刷</button>
+  <button onclick="resetForm()">📝 新規作成</button>
+  <span class="info">入力したら印刷ボタンでA4縦1枚出力できます</span>
+</div>
+
+<div class="page">
+
+  <div class="top-right-note">保険薬局→薬剤部→主治医</div>
+
+  <div class="header-row">
+    <div class="org">南和広域医療企業団</div>
+    <div class="report-date">
+      報告日：
+      <input type="text" class="w-s" id="reportY">年
+      <input type="text" class="w-xs" id="reportM">月
+      <input type="text" class="w-xs" id="reportD">日
+    </div>
+  </div>
+
+  <h1 class="title">服薬情報提供書 （トレーシングレポート）</h1>
+
+  <table class="main">
+    <tr>
+      <td class="col-l tantoui-cell">
+        担当医　<input type="text" class="w-m" id="attDoctor">　科
+        <div class="sensei"><input type="text" class="w-m" id="doctorName">　先生　御机下</div>
+      </td>
+      <td class="col-r">
+        保険薬局　名称・所在地<br>
+        <input type="text" class="w-full" id="phName" value="なの花薬局花吉野ガーデンヒルズ店"><br>
+        <input type="text" class="w-full" id="phAddr" value="〒638-0833 奈良県吉野郡大淀町福神10－1">
+      </td>
+    </tr>
+    <tr>
+      <td>患者ID：<input type="text" class="w-l" id="patientId"></td>
+      <td>電話番号：<input type="text" class="w-m" id="phTel" value="0747-54-3050"></td>
+    </tr>
+    <tr>
+      <td class="patient-name-cell">患者名：<input type="text" class="w-l" id="patientName"></td>
+      <td>FAX番号：<input type="text" class="w-m" id="phFax" value="0747-54-3051"></td>
+    </tr>
+    <tr>
+      <td class="seinen-cell">
+        生年月日：
+        <input type="text" class="w-s" id="birthY">年
+        <input type="text" class="w-xs" id="birthM">月
+        <input type="text" class="w-xs" id="birthD">日
+      </td>
+      <td class="yakuzaishi-cell">
+        担当薬剤師名：<input type="text" class="w-m" id="phName2" value="清水　優貴">
+        <div class="stamp">印</div>
+      </td>
+    </tr>
+    <tr class="consent-row">
+      <td colspan="2">
+        <div class="consent-line">
+          この情報を伝えることに対して患者の同意を
+          <label><input type="checkbox" id="chkAgreeYes" checked>得た。</label>
+
+          <label><input type="checkbox" id="chkAgreeNo">得ていない。</label>
+        </div>
+        <div class="consent-line">
+          <label><input type="checkbox" id="chkRefuse">患者は主治医への報告を拒否していますが、治療上重要だと思われますので報告いたします。</label>
+        </div>
+      </td>
+    </tr>
+  </table>
+
+  <div class="between-checkboxes">
+    <div class="item">
+      <label><input type="checkbox" id="chkZanyaku">下記の通り、残薬を確認し日数調整をしましたのでご報告いたします。</label>
+    </div>
+    <div class="item">
+      <label><input type="checkbox" id="chkChouzai">処方せんに基づき調剤を行いました。下記の通り、ご報告すべき点がございますので</label>
+      <div class="indent">ご高配賜りますようお願い申し上げます。</div>
+    </div>
+  </div>
+
+  <div class="section-box">
+    <div class="head">
+      薬剤師からの情報提供・提案内容（※残薬調整の場合は下欄に「理由」と「対応」を記入すること）
+    </div>
+    <div class="body">
+      <div style="text-align:right; font-size:10pt;">
+        前回残薬調整日：
+        <input type="text" class="w-s" id="zanY">年
+        <input type="text" class="w-xs" id="zanM">月
+        <input type="text" class="w-xs" id="zanD">日
+      </div>
+      <textarea class="h-jouhou" id="jouhou"></textarea>
+      <div class="print-mirror" data-mirror-of="jouhou"></div>
+    </div>
+  </div>
+
+  <div class="section-box">
+    <div class="head">
+      薬剤師としての提案事項（※残薬調整の場合は「理由」と「対応」を記入）
+    </div>
+    <div class="body">
+      <textarea class="h-teian" id="teian"></textarea>
+      <div class="print-mirror" data-mirror-of="teian"></div>
+      <div class="reason-row"><span class="lbl">理由：</span><input type="text" class="w-full" id="reason"></div>
+      <div class="reason-row"><span class="lbl">対応：</span><input type="text" class="w-full" id="action"></div>
+    </div>
+  </div>
+
+  <div class="section-box">
+    <div class="head">
+      医師からの返信
+      <span class="right-info">
+        <input type="text" class="w-s" id="repY">年
+        <input type="text" class="w-xs" id="repM">月
+        <input type="text" class="w-xs" id="repD">日
+      </span>
+    </div>
+    <div class="doctor-checkboxes">
+      <div class="item"><label><input type="checkbox">報告内容を確認しました。</label></div>
+      <div class="item"><label><input type="checkbox">次回から提案通りの内容に変更します。</label></div>
+      <div class="item"><label><input type="checkbox">提案の意図は理解しましたが、現状のまま継続し経過観察します。</label></div>
+      <div class="item"><label><input type="checkbox">提案の内容を考慮し、以下のように対応します。</label></div>
+    </div>
+    <div class="body" style="border-top:none;">
+      <textarea class="h-doctor" id="doctorReply"></textarea>
+      <div class="print-mirror" data-mirror-of="doctorReply"></div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="item1">①服薬情報提供書（トレーシングレポート）②処方箋(残薬調整の場合は日数訂正した処方箋) を FAXしてください</div>
+    <div class="note">＜注意＞この用紙による情報提供は、疑義照会ではありません。疑義照会は所定の用紙でお願いします。</div>
+    <div class="fax-list">
+      FAX： 南奈良総合医療センター薬剤部　<span class="num">0747-54-5073</span><br>
+      　　　 吉野病院薬剤部　　　　　　　　<span class="num">0746-42-8005</span><br>
+      　　　 五條病院薬剤部　　　　　　　　<span class="num">0747-24-5022</span>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  function setToday() {
+    const t = new Date();
+    document.getElementById('reportY').value = t.getFullYear();
+    document.getElementById('reportM').value = t.getMonth() + 1;
+    document.getElementById('reportD').value = t.getDate();
+  }
+
+  function resetForm() {
+    if (!confirm('患者情報・提案内容・日付をリセットします。よろしいですか？\n（薬局情報・薬剤師名は保持されます）')) return;
+
+    const clearIds = [
+      'doctorName', 'attDoctor', 'patientId', 'patientName',
+      'birthY', 'birthM', 'birthD',
+      'zanY', 'zanM', 'zanD',
+      'jouhou', 'teian', 'reason', 'action',
+      'doctorReply',
+      'repY', 'repM', 'repD'
+    ];
+    clearIds.forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.value = '';
+    });
+
+    document.querySelectorAll('input[type="checkbox"]').forEach(cb => cb.checked = false);
+    const yes = document.getElementById('chkAgreeYes');
+    if (yes) yes.checked = true;
+
+    setToday();
+    document.querySelectorAll('textarea').forEach(t => { t.style.height = ''; });
+  }
+
+  // textarea を入力に応じて自動で広げる（スクロールを発生させない）
+  function autoResize(el) {
+    el.style.height = 'auto';
+    el.style.height = el.scrollHeight + 'px';
+  }
+  function resizeAllTextareas() {
+    document.querySelectorAll('textarea').forEach(autoResize);
+  }
+
+  // 「得た」「得ていない」は排他選択
+  document.addEventListener('DOMContentLoaded', () => {
+    const yes = document.getElementById('chkAgreeYes');
+    const no = document.getElementById('chkAgreeNo');
+    yes.addEventListener('change', () => { if (yes.checked) no.checked = false; });
+    no.addEventListener('change', () => { if (no.checked) yes.checked = false; });
+
+    document.querySelectorAll('textarea').forEach(t => {
+      t.addEventListener('input', () => autoResize(t));
+      autoResize(t);
+    });
+  });
+
+  // 印刷直前：textarea の値を印刷用ミラー div にコピー（textarea は印刷で折り返さないため）
+  function syncPrintMirrors() {
+    document.querySelectorAll('.print-mirror').forEach(m => {
+      const src = document.getElementById(m.dataset.mirrorOf);
+      if (src) m.textContent = src.value;
+    });
+  }
+  window.addEventListener('beforeprint', () => {
+    resizeAllTextareas();
+    syncPrintMirrors();
+  });
+
+  setToday();
+</script>
+
+</body>
+</html>
